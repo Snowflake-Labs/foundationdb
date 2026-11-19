@@ -1347,6 +1347,12 @@ public:
 	double REDWOOD_METRICS_INTERVAL;
 	double REDWOOD_HISTOGRAM_INTERVAL;
 	bool REDWOOD_EVICT_UPDATED_PAGES; // Whether to prioritize eviction of updated pages from cache.
+	// Whether the page cache evicts with CLOCK (second chance) instead of LRU. Read when a pager is constructed, and
+	// the process-wide evictor takes the value of the last one.
+	bool REDWOOD_PAGE_CACHE_CLOCK;
+	// The most second chances one page cache trim grants under CLOCK before it evicts the front of the eviction order
+	// whatever its counter says
+	int REDWOOD_PAGE_CACHE_CLOCK_MAX_SECOND_CHANCES;
 	// Yield after this many delta-size estimation steps in splitPages and weighted page builds.
 	int REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD;
 	// Yield after this many heavy commit-path ops: page reads/writes, in-place updates, page splits and recursion
