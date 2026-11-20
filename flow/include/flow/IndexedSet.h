@@ -217,9 +217,7 @@ public:
 	//  synchronously with the invocation of this method so any subsequent call will see this new state.
 	// The free runs at freePriority, or at the caller's priority if that is DefaultYield.
 	template <class Key>
-	Future<Void> eraseAsync(const Key& begin,
-	                        const Key& end,
-	                        TaskPriority freePriority = TaskPriority::DefaultYield);
+	Future<Void> eraseAsync(const Key& begin, const Key& end, TaskPriority freePriority = TaskPriority::DefaultYield);
 
 	// Erase the items in the indicated range.
 	void erase(iterator begin, iterator end);
