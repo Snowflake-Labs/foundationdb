@@ -27,6 +27,7 @@
 #include "flow/FastAlloc.h"
 #include "flow/Trace.h"
 #include "flow/Error.h"
+#include "flow/TaskPriority.h"
 
 #include <deque>
 #include <type_traits>
