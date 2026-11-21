@@ -1405,9 +1405,9 @@ void ServerKnobs::initialize(Randomize randomize, ClientKnobs* clientKnobs, IsSi
 	init( REDWOOD_EVICT_UPDATED_PAGES,                          true ); if( randomize && buggify() ) { REDWOOD_EVICT_UPDATED_PAGES = false; }
 	init( REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD,          1000 ); if( randomize && buggify() ) { REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD = deterministicRandom()->randomSkewedUInt32(1, 10000); }
 	init( REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD,              10 ); if( randomize && buggify() ) { REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD = deterministicRandom()->coinflip() ? 1 : 0; }
-	init( REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD,         0 ); if( randomize && buggify() ) { REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD = deterministicRandom()->randomInt(1, 1000); }
-	init( REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS,                 0 ); if( randomize && buggify() ) { REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS = deterministicRandom()->randomInt(1, 5); }
-	init( REDWOOD_COMMIT_FORCED_YIELD_DELAY,                       0 ); if( randomize && buggify() ) { REDWOOD_COMMIT_FORCED_YIELD_DELAY = deterministicRandom()->coinflip() ? 0 : 1e-6; }
+	init( REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD,       100 ); if( randomize && buggify() ) { REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD = deterministicRandom()->randomInt(0, 1000); }
+	init( REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS,                 2 ); if( randomize && buggify() ) { REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS = deterministicRandom()->randomInt(0, 5); }
+	init( REDWOOD_COMMIT_FORCED_YIELD_DELAY,                    1e-6 ); if( randomize && buggify() ) { REDWOOD_COMMIT_FORCED_YIELD_DELAY = deterministicRandom()->coinflip() ? 0 : 1e-5; }
 	init( REDWOOD_DECODECACHE_REUSE_MIN_HEIGHT,                    2 ); if( randomize && buggify() ) { REDWOOD_DECODECACHE_REUSE_MIN_HEIGHT = deterministicRandom()->randomInt(1, 7); }
 	init( REDWOOD_NODE_MAX_UNBALANCE,                              2 );
 	init( REDWOOD_IO_PRIORITIES,                       "32,32,32,32" );
