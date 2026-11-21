@@ -5427,7 +5427,13 @@ public:
 	Future<Void> init() { return m_init; }
 
 	virtual ~VersionedBTree() {
-		// Cancel and release the latest commit coroutine and its previousCommit chain before tearing down the tree.
+		// Cancel and release every commit coroutine before tearing down the tree. Cancelling the latest only releases
+		// its previousCommit chain, and an earlier commit that a caller still holds would keep running against the
+		// freed tree once whatever it's waiting on (e.g. a commit yield's delay) fires.
+		for (Future<Void>& c : m_inFlightCommits) {
+			c.cancel();
+		}
+		m_inFlightCommits.clear();
 		m_latestCommit.cancel();
 		m_latestCommit = Future<Void>();
 		m_lazyClearActor.cancel();
@@ -5437,6 +5443,7 @@ public:
 	Future<Void> commit(Version v) {
 		// Replace latest commit with a new one which waits on the old one
 		m_latestCommit = commit_impl(this, v, m_latestCommit);
+		trackInFlightCommit(m_latestCommit);
 		return m_latestCommit;
 	}
 
@@ -5445,7 +5452,13 @@ public:
 	// mutations. Each commit advances the version by one.
 	Future<Void> vacuum() {
 		m_latestCommit = vacuum_impl(this, m_latestCommit);
+		trackInFlightCommit(m_latestCommit);
 		return m_latestCommit;
+	}
+
+	void trackInFlightCommit(Future<Void> const& commit) {
+		std::erase_if(m_inFlightCommits, [](Future<Void> const& c) { return c.isReady(); });
+		m_inFlightCommits.push_back(commit);
 	}
 
 	static Future<Void> vacuum_impl(VersionedBTree* self, Future<Void> previousCommit) {
@@ -5866,6 +5879,8 @@ private:
 
 	Version m_newOldestVersion;
 	Future<Void> m_latestCommit;
+	// Every commit and vacuum not yet done, so the destructor can cancel the ones callers still hold
+	std::vector<Future<Void>> m_inFlightCommits;
 	Future<Void> m_init;
 	Promise<Void> m_errorPromise;
 	std::string m_name;
