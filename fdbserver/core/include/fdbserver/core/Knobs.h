@@ -1365,6 +1365,14 @@ public:
 	// Yield after this many heavy commit-path ops: page reads/writes, in-place updates, page splits and recursion
 	// launches. 0 disables page op counting.
 	int REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD;
+	// When > 0, each commit yield check that doesn't yield halves the interval to the next check, down to this many
+	// record ops, so the commit doesn't run long past the run loop's time budget; a yield resets the full interval.
+	int REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD;
+	// When > 0, the commit yields anyway after this many consecutive yield checks that didn't yield.
+	int REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS;
+	// Seconds a forced commit yield waits. 0 only requeues the commit behind ready tasks, while any positive delay
+	// goes through the timer queue, so the run loop polls for network and IO completions before the commit resumes.
+	double REDWOOD_COMMIT_FORCED_YIELD_DELAY;
 	int REDWOOD_DECODECACHE_REUSE_MIN_HEIGHT; // Minimum height for which to keep and reuse page decode caches
 	int REDWOOD_NODE_MAX_UNBALANCE; // Maximum imbalance in a node before it should be rebuilt instead of updated
 

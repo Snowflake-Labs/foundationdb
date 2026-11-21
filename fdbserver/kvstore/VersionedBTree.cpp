@@ -5750,27 +5750,56 @@ private:
 	class CommitYielder {
 	private:
 		int const interval_;
+		int const minInterval_;
+		int const forceYieldAfterChecks_;
+		double const forcedYieldDelay_;
 
 		int count_{ 0 };
+		int checkInterval_;
+		int checksWithoutYield_{ 0 };
 		Future<Void> currentYield_;
 		// Yield at the priority the commit started at, not whatever priority a nested read left us running at
 		TaskPriority const priority_;
 
-		bool countAndCheck(int const weight) {
+		// The delay to yield with, if it's time to yield
+		Optional<double> countAndCheck(int const weight) {
 			count_ += weight;
-			if (count_ >= interval_) {
-				count_ = 0;
-				if (check_yield()) {
-					return true;
-				}
+			if (count_ < checkInterval_) {
+				return {};
 			}
-			return false;
+			count_ = 0;
+			if (check_yield()) {
+				checkInterval_ = interval_;
+				checksWithoutYield_ = 0;
+				return 0.0;
+			}
+			// check_yield() only says yes once the run loop's time budget is spent, so check sooner each time it
+			// doesn't, to bound how far past the budget the commit runs
+			CODE_PROBE(checkInterval_ > minInterval_, "Redwood commit checks for a yield sooner after not yielding");
+			checkInterval_ = std::max(minInterval_, checkInterval_ / 2);
+			if (forceYieldAfterChecks_ > 0 && ++checksWithoutYield_ >= forceYieldAfterChecks_) {
+				CODE_PROBE(true, "Redwood commit forced a yield after checks that didn't yield");
+				checkInterval_ = interval_;
+				checksWithoutYield_ = 0;
+				return forcedYieldDelay_;
+			}
+			return {};
 		}
 
 		// Page and record ops share one counter, so each op type's weight is the interval scaled by its own ops per
 		// yield. An ops per yield of 0 disables that op type, which is a weight of 0 so it never adds to the count.
 		static int weightFor(int const opsPerYield, int const interval) {
 			return opsPerYield > 0 ? interval / opsPerYield : 0;
+		}
+
+		// The shortest interval between checks, in the counter's units; the full interval when backoff is off
+		static int minIntervalFor(int const interval) {
+			int const minRecordOps = SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD;
+			int const recordWeight = weightFor(SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD, interval);
+			if (minRecordOps <= 0 || recordWeight == 0) {
+				return interval;
+			}
+			return std::clamp<int>(minRecordOps * recordWeight, 1, interval);
 		}
 
 	public:
@@ -5780,14 +5809,22 @@ private:
 		CommitYielder()
 		  : interval_(std::max(1, SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD) *
 		              std::max(1, SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD)),
+		    minInterval_(minIntervalFor(interval_)),
+		    forceYieldAfterChecks_(SERVER_KNOBS->REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS),
+		    forcedYieldDelay_(SERVER_KNOBS->REDWOOD_COMMIT_FORCED_YIELD_DELAY), checkInterval_(interval_),
 		    currentYield_(Void()), priority_(g_network->getCurrentTask()),
 		    pageWeight(weightFor(SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD, interval_)),
-		    recordWeight(weightFor(SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD, interval_)) {}
+		    recordWeight(weightFor(SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD, interval_)) {
+			ASSERT_GE(forceYieldAfterChecks_, 0);
+			ASSERT_GE(forcedYieldDelay_, 0.0);
+		}
 
 		// We just did some expensive work, check if we should yield
 		bool shouldYield(int weight) {
-			if (currentYield_.isReady() && countAndCheck(weight)) {
-				currentYield_ = delay(0, priority_);
+			if (currentYield_.isReady()) {
+				if (Optional<double> wait = countAndCheck(weight); wait.present()) {
+					currentYield_ = delay(wait.get(), priority_);
+				}
 			}
 			// A yield in flight was started by this or a nested frame, everything up the recursion waits for it.
 			return !currentYield_.isReady();
@@ -5803,8 +5840,8 @@ private:
 				return f;
 			}
 			if (currentYield_.isReady()) {
-				if (countAndCheck(weight)) {
-					currentYield_ = delay(0, priority_);
+				if (Optional<double> wait = countAndCheck(weight); wait.present()) {
+					currentYield_ = delay(wait.get(), priority_);
 				} else {
 					return f;
 				}
