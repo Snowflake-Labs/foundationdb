@@ -5280,10 +5280,11 @@ public:
 		// Cancel and release every commit coroutine before tearing down the tree. Cancelling the latest only releases
 		// its previousCommit chain, and an earlier commit that a caller still holds would keep running against the
 		// freed tree once whatever it's waiting on (e.g. a commit yield's delay) fires.
-		for (Future<Void>& c : m_inFlightCommits) {
-			c.cancel();
+		// Newest first, so no commit is left waiting on an earlier one that gets cancelled under it
+		while (!m_inFlightCommits.empty()) {
+			m_inFlightCommits.back().cancel();
+			m_inFlightCommits.pop_back();
 		}
-		m_inFlightCommits.clear();
 		m_latestCommit.cancel();
 		m_latestCommit = Future<Void>();
 		m_lazyClearActor.cancel();
@@ -5298,7 +5299,10 @@ public:
 	}
 
 	void trackInFlightCommit(Future<Void> const& commit) {
-		std::erase_if(m_inFlightCommits, [](Future<Void> const& c) { return c.isReady(); });
+		// Each commit waits for the one before it, so they finish in order
+		while (!m_inFlightCommits.empty() && m_inFlightCommits.front().isReady()) {
+			m_inFlightCommits.pop_front();
+		}
 		m_inFlightCommits.push_back(commit);
 	}
 
@@ -5582,8 +5586,8 @@ private:
 
 	Version m_newOldestVersion;
 	Future<Void> m_latestCommit;
-	// Every commit not yet done, so the destructor can cancel the ones callers still hold
-	std::vector<Future<Void>> m_inFlightCommits;
+	// Every commit not yet done, oldest first, so the destructor can cancel the ones callers still hold
+	Deque<Future<Void>> m_inFlightCommits;
 	Future<Void> m_init;
 	Promise<Void> m_errorPromise;
 	std::string m_name;
