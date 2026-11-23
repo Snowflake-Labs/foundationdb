@@ -1354,9 +1354,10 @@ public:
 	// Yield after this many heavy commit-path ops: page reads/writes, in-place updates, page splits and recursion
 	// launches. 0 disables page op counting.
 	int REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD;
-	// When > 0, each commit yield check that doesn't yield halves the interval to the next check, down to this many
-	// record ops, so the commit doesn't run long past the run loop's time budget; a yield resets the full interval.
-	int REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD;
+	// Each commit yield check that doesn't yield halves the interval to the next check, down to this fraction of the
+	// full interval, so the commit doesn't run long past the run loop's time budget; a yield resets the full interval.
+	// 1 disables the backoff.
+	double REDWOOD_COMMIT_YIELD_CHECK_MIN_INTERVAL_FRACTION;
 	// When > 0, the commit yields anyway after this many consecutive yield checks that didn't yield.
 	int REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS;
 	// Seconds a forced commit yield waits. 0 only requeues the commit behind ready tasks, while any positive delay

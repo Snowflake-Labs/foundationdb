@@ -5623,14 +5623,12 @@ private:
 			return opsPerYield > 0 ? interval / opsPerYield : 0;
 		}
 
-		// The shortest interval between checks, in the counter's units; the full interval when backoff is off
+		// The shortest interval between checks, in the counter's units, as a fraction of the full interval so it scales
+		// with whatever the per-op weights are
 		static int minIntervalFor(int const interval) {
-			int const minRecordOps = SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_MIN_RECORD_OPS_PER_YIELD;
-			int const recordWeight = weightFor(SERVER_KNOBS->REDWOOD_COMMIT_SUBTREE_RECORD_OPS_PER_YIELD, interval);
-			if (minRecordOps <= 0 || recordWeight == 0) {
-				return interval;
-			}
-			return std::clamp<int>(minRecordOps * recordWeight, 1, interval);
+			double const fraction = SERVER_KNOBS->REDWOOD_COMMIT_YIELD_CHECK_MIN_INTERVAL_FRACTION;
+			ASSERT(fraction > 0 && fraction <= 1);
+			return std::clamp<int>(std::lround(interval * fraction), 1, interval);
 		}
 
 	public:
