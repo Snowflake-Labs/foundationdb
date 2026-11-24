@@ -5277,9 +5277,8 @@ public:
 	Future<Void> init() { return m_init; }
 
 	virtual ~VersionedBTree() {
-		// Cancel and release every commit coroutine before tearing down the tree. Cancelling the latest only releases
-		// its previousCommit chain, and an earlier commit that a caller still holds would keep running against the
-		// freed tree once whatever it's waiting on (e.g. a commit yield's delay) fires.
+		// Every in-flight commit is cancelled since a caller can still hold an earlier one's future, which would resume
+		// against the freed tree once whatever it's waiting on (e.g. a commit yield's delay) fires.
 		// Newest first, so no commit is left waiting on an earlier one that gets cancelled under it
 		while (!m_inFlightCommits.empty()) {
 			m_inFlightCommits.back().cancel();
