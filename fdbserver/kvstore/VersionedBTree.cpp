@@ -43,6 +43,7 @@
 #include "flow/Knobs.h"
 #include "flow/ObjectSerializer.h"
 #include "flow/PriorityMultiLock.h"
+#include "flow/ScopeExit.h"
 #include "flow/network.h"
 #include "flow/serialize.h"
 #include "flow/Trace.h"
@@ -10251,6 +10252,21 @@ TEST_CASE("/redwood/correctness/unit/readOnlyPageFuture") {
 }
 
 TEST_CASE("/redwood/correctness/btreeCloseWithQueuedCommits") {
+	// Check for a yield on every page op and force one with a real delay after any check that doesn't yield, so the
+	// first commit is most likely parked on a commit yield, not the pager, when the tree is disposed
+	ServerKnobs& knobs = *const_cast<ServerKnobs*>(SERVER_KNOBS);
+	int const pageOpsPerYield = knobs.REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD;
+	int const forceYieldAfterChecks = knobs.REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS;
+	double const forcedYieldDelay = knobs.REDWOOD_COMMIT_FORCED_YIELD_DELAY;
+	ScopeExit restoreKnobs([&knobs, pageOpsPerYield, forceYieldAfterChecks, forcedYieldDelay]() {
+		knobs.REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD = pageOpsPerYield;
+		knobs.REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS = forceYieldAfterChecks;
+		knobs.REDWOOD_COMMIT_FORCED_YIELD_DELAY = forcedYieldDelay;
+	});
+	knobs.REDWOOD_COMMIT_SUBTREE_PAGE_OPS_PER_YIELD = 1;
+	knobs.REDWOOD_COMMIT_FORCE_YIELD_AFTER_CHECKS = 1;
+	knobs.REDWOOD_COMMIT_FORCED_YIELD_DELAY = 1e-6;
+
 	g_redwoodMetricsActor = Void();
 	g_redwoodMetrics.clear();
 
